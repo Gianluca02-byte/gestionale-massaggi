@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>🌿 Gestionale Massaggi</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+--ff:'Nunito',sans-serif;--warm:#8b5e3c;--warm2:#a0724f;--warmL:#f5ebe0;--warmL2:#faf3eb;
+--sand:#d5c4a1;--sage:#87a878;--sageD:#5f8a4e;--bg:#faf8f5;--text:#2c1810;--sub:#a08b7a;--border:#e8ddd3;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--ff);background:var(--bg);color:var(--text);padding:16px;padding-top:60px;padding-bottom:75px}
+input,select,textarea,button{font-family:var(--ff);font-size:16px}
+
+.header{position:fixed;top:0;left:0;right:0;background:#2c1810;padding:12px 16px;display:flex;justify-content:space-between;z-index:100}
+.header h1{color:#f5ebe0;font-size:18px}
+.header button{background:#87a878;border:none;font-size:24px;padding:0 12px;border-radius:12px;color:#fff;cursor:pointer}
+
+.nav{position:fixed;bottom:0;left:0;right:0;background:#2c1810;display:flex;justify-content:space-around;padding:8px;z-index:100}
+.nav-btn{background:none;border:none;padding:6px 12px;border-radius:12px;color:#a08b7a;font-size:12px;cursor:pointer}
+.nav-btn.active{background:#3d2a1f;color:#f5ebe0}
+.nav-btn span{font-size:20px;display:block}
+
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;border:1px solid #e8ddd3}
+.kpi{background:#fff;border-radius:12px;padding:12px;flex:1;text-align:center;border:1px solid #e8ddd3}
+.btn{background:#87a878;border:none;padding:8px 16px;border-radius:10px;color:#fff;font-weight:bold;cursor:pointer}
+.btn-warm{background:#8b5e3c}
+.btn-red{background:#dc2626}
+.kpi-row{display:flex;gap:10px;margin-bottom:16px}
+.nav-row{display:flex;justify-content:space-between;margin-bottom:16px;align-items:center}
+.week-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.week-day{background:#fff;border-radius:12px;padding:8px;text-align:center;border:1px solid #e8ddd3;cursor:pointer}
+.week-day.today{background:#f5ebe0}
+.month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:#e8ddd3;border-radius:12px;overflow:hidden}
+.month-hdr{background:#f5ebe0;padding:6px;text-align:center;font-size:10px;font-weight:bold}
+.month-cell{background:#fff;padding:6px;min-height:65px;cursor:pointer}
+.month-cell.today{background:#f5ebe0}
+.month-cell.other{opacity:0.4}
+.month-num{font-weight:bold;text-align:right}
+.month-count{font-size:9px;text-align:center;margin-top:4px;background:#87a87820;border-radius:8px;padding:2px}
+.modal-bg{position:fixed;inset:0;background:#000000aa;display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.modal{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:400px;max-height:85vh;overflow-y:auto;position:relative}
+.modal h2{margin-bottom:16px}
+.modal-grid{display:grid;gap:12px}
+.modal label{font-size:12px;font-weight:600;color:#8b7355}
+.modal input,.modal select,.modal textarea{padding:10px;border-radius:10px;border:1px solid #e8ddd3;width:100%}
+.modal-actions{display:flex;gap:10px;margin-top:16px;justify-content:flex-end}
+.error-msg{color:#dc2626;font-size:12px;margin-top:4px}
+.close-x{position:absolute;top:12px;right:16px;font-size:24px;cursor:pointer;color:#a08b7a;background:none;border:none}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🌿 Massaggi</h1>
+  <button onclick="openModalAppuntamento()">＋</button>
+</div>
+
+<div id="main"></div>
+
+<div class="nav">
+  <button class="nav-btn" data-page="giorno"><span>☀️</span><div>Giorno</div></button>
+  <button class="nav-btn" data-page="settimana"><span>📆</span><div>Sett</div></button>
+  <button class="nav-btn" data-page="mese"><span>🗓️</span><div>Mese</div></button>
+  <button class="nav-btn" data-page="clienti"><span>👥</span><div>Clienti</div></button>
+  <button class="nav-btn" data-page="stats"><span>📊</span><div>Incassi</div></button>
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+// ========== DATI ==========
+let clienti = [];
+let appuntamenti = [];
+let nextIdCliente = 1;
+let nextIdAppuntamento = 1;
+
+let pagina = "giorno";
+let dataSelezionata = new Date().toISOString().slice(0,10);
+let cercaTesto = "";
+
+// ========== FUNZIONI BASE ==========
+function oggi() { return new Date().toISOString().slice(0,10); }
+
+function formattaEuro(n) { return "€" + n.toFixed(2); }
+
+function formattaData(d) { return new Date(d).toLocaleDateString("it-IT"); }
+
+function caricaDati() {
+  let salvati = localStorage.getItem("massaggi_data");
+  if(salvati) {
+    try {
+      let obj = JSON.parse(salvati);
+      clienti = obj.clienti || [];
+      appuntamenti = obj.appuntamenti || [];
+      nextIdCliente = obj.nextIdCliente || 1;
+      nextIdAppuntamento = obj.nextIdAppuntamento || 1;
+    } catch(e) {}
+  }
+  if(clienti.length === 0) {
+    clienti = [
+      {id:1, nome:"Maria Rossi", telefono:"3331234567", email:"", note:""},
+      {id:2, nome:"Giuseppe Verdi", telefono:"3389876543", email:"", note:""},
+      {id:3, nome:"Anna Bianchi", telefono:"3205551234", email:"", note:""}
+    ];
+    nextIdCliente = 4;
+  }
+  if(appuntamenti.length === 0) {
+    appuntamenti = [
+      {id:1, clienteId:1, data:oggi(), ora:"09:30", tipo:"Massaggio rilassante", durata:50, prezzo:25, stato:"confermato", note:""},
+      {id:2, clienteId:2, data:oggi(), ora:"11:00", tipo:"Massaggio sportivo", durata:50, prezzo:25, stato:"confermato", note:""}
+    ];
+    nextIdAppuntamento = 3;
+  }
+  salvaDati();
+  aggiorna();
+}
+
+function salvaDati() {
+  let daSalvare = {
+    clienti: clienti,
+    appuntamenti: appuntamenti,
+    nextIdCliente: nextIdCliente,
+    nextIdAppuntamento: nextIdAppuntamento
+  };
+  localStorage.setItem("massaggi_data", JSON.stringify(daSalvare));
+}
+
+// ========== CONTROLLI SOVRAPPOSIZIONE ==========
+function controllaConflitto(data, ora, durata, clienteId, escludiId = null) {
+  let inizio = parseInt(ora.split(":")[0]) * 60 + parseInt(ora.split(":")[1]);
+  let fine = inizio + durata;
+  
+  for(let app of appuntamenti) {
+    if(app.id === escludiId) continue;
+    if(app.data !== data) continue;
+    if(app.stato === "cancellato") continue;
+    
+    let appInizio = parseInt(app.ora.split(":")[0]) * 60 + parseInt(app.ora.split(":")[1]);
+    let appFine = appInizio + (app.durata || 50);
+    
+    if((inizio >= appInizio && inizio < appFine) || (fine > appInizio && fine <= appFine) || (inizio <= appInizio && fine >= appFine)) {
+      let clienteConflitto = clienti.find(c => c.id === app.clienteId);
+      return { conflitto: true, con: app, nomeCliente: clienteConflitto?.nome || "altro cliente" };
+    }
+  }
+  return { conflitto: false };
+}
+
+function controllaStessoClienteStessoGiorno(data, clienteId, escludiId = null) {
+  for(let app of appuntamenti) {
+    if(app.id === escludiId) continue;
+    if(app.data === data && app.clienteId === clienteId && app.stato !== "cancellato") {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ========== CRUD ==========
+function aggiungiAppuntamento(app) {
+  // Controllo sovrapposizione
+  let conflitto = controllaConflitto(app.data, app.ora, app.durata, app.clienteId);
+  if(conflitto.conflitto) {
+    alert(`❌ Orario non disponibile! Conflitto con appuntamento di ${conflitto.nomeCliente} alle ${conflitto.con.ora}`);
+    return false;
+  }
+  
+  // Controllo stesso cliente stesso giorno
+  if(controllaStessoClienteStessoGiorno(app.data, app.clienteId)) {
+    let cliente = clienti.find(c => c.id === app.clienteId);
+    alert(`❌ Il cliente ${cliente?.nome} ha già un appuntamento il ${formattaData(app.data)}!`);
+    return false;
+  }
+  
+  app.id = nextIdAppuntamento++;
+  appuntamenti.push(app);
+  salvaDati();
+  aggiorna();
+  return true;
+}
+
+function modificaAppuntamento(id, nuoviDati) {
+  let vecchio = appuntamenti.find(a => a.id === id);
+  if(!vecchio) return false;
+  
+  let conflitto = controllaConflitto(nuoviDati.data, nuoviDati.ora, nuoviDati.durata, nuoviDati.clienteId, id);
+  if(conflitto.conflitto) {
+    alert(`❌ Orario non disponibile! Conflitto con appuntamento di ${conflitto.nomeCliente} alle ${conflitto.con.ora}`);
+    return false;
+  }
+  
+  if(controllaStessoClienteStessoGiorno(nuoviDati.data, nuoviDati.clienteId, id)) {
+    let cliente = clienti.find(c => c.id === nuoviDati.clienteId);
+    alert(`❌ Il cliente ${cliente?.nome} ha già un appuntamento il ${formattaData(nuoviDati.data)}!`);
+    return false;
+  }
+  
+  Object.assign(vecchio, nuoviDati);
+  salvaDati();
+  aggiorna();
+  return true;
+}
+
+function eliminaAppuntamento(id) {
+  if(confirm("Eliminare questo appuntamento?")) {
+    appuntamenti = appuntamenti.filter(a => a.id !== id);
+    salvaDati();
+    aggiorna();
+  }
+}
+
+function aggiungiCliente(cli) {
+  cli.id = nextIdCliente++;
+  clienti.push(cli);
+  salvaDati();
+  aggiorna();
+}
+
+function modificaCliente(id, nuoviDati) {
+  let cliente = clienti.find(c => c.id === id);
+  if(cliente) {
+    Object.assign(cliente, nuoviDati);
+    salvaDati();
+    aggiorna();
+  }
+}
+
+function eliminaCliente(id) {
+  let haAppuntamenti = appuntamenti.some(a => a.clienteId === id && a.stato !== "cancellato");
+  if(haAppuntamenti) {
+    if(confirm("Questo cliente ha appuntamenti. Eliminando il cliente, verranno eliminati anche i suoi appuntamenti. Continuare?")) {
+      appuntamenti = appuntamenti.filter(a => a.clienteId !== id);
+      clienti = clienti.filter(c => c.id !== id);
+      salvaDati();
+      aggiorna();
+    }
+  } else {
+    clienti = clienti.filter(c => c.id !== id);
+    salvaDati();
+    aggiorna();
+  }
+}
+
+function completaAppuntamento(id) {
+  let app = appuntamenti.find(a => a.id === id);
+  if(app && app.stato !== "completato") {
+    app.stato = "completato";
+    salvaDati();
+    aggiorna();
+  }
+}
+
+// ========== MODAL (SALVA/ANNULLA - chiusura fuori NON salva) ==========
+let modalTipo = null;
+let modalEditId = null;
+
+function openModalAppuntamento(editId = null, clienteIdPrefill = null) {
+  modalTipo = "appuntamento";
+  modalEditId = editId;
+  
+  let app = editId ? appuntamenti.find(a => a.id === editId) : null;
+  
+  let html = `
+    <div class="modal-bg" id="modal-bg">
+      <div class="modal">
+        <button class="close-x" onclick="closeModal()">✕</button>
+        <h2>${app ? "✏️ Modifica appuntamento" : "➕ Nuovo appuntamento"}</h2>
+        <div class="modal-grid">
+          <label>Cliente
+            <select id="modal-clienteId">
+              <option value="">— Seleziona —</option>
+              ${clienti.map(c => `<option value="${c.id}" ${(app?.clienteId === c.id || (!app && clienteIdPrefill === c.id)) ? "selected" : ""}>${c.nome}</option>`).join("")}
+            </select>
+          </label>
+          <label>Data <input type="date" id="modal-data" value="${app?.data || dataSelezionata}"></label>
+          <label>Ora <input type="time" id="modal-ora" value="${app?.ora || "10:00"}"></label>
+          <label>Tipo 
+            <select id="modal-tipo">
+              <option>Massaggio rilassante</option>
+              <option>Massaggio decontratturante</option>
+              <option>Massaggio sportivo</option>
+              <option>Massaggio linfodrenante</option>
+              <option>Massaggio cervicale</option>
+              <option>Hot stone</option>
+            </select>
+          </label>
+          <label>Durata (min) <input type="number" id="modal-durata" value="${app?.durata || 50}"></label>
+          <label>Prezzo (€) <input type="number" id="modal-prezzo" step="5" value="${app?.prezzo || 25}"></label>
+          <label>Stato 
+            <select id="modal-stato">
+              <option ${app?.stato === "confermato" ? "selected" : ""}>confermato</option>
+              <option ${app?.stato === "da confermare" ? "selected" : ""}>da confermare</option>
+              <option ${app?.stato === "completato" ? "selected" : ""}>completato</option>
+            </select>
+          </label>
+          <label>Note <textarea id="modal-note" rows="2">${app?.note || ""}</textarea></label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-red" onclick="closeModal()" style="background:#dc2626">Annulla</button>
+          <button class="btn" onclick="salvaModal()">💾 Salva</button>
+        </div>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById("modal-root").innerHTML = html;
+  // Cliccare fuori NON salva
+  document.getElementById("modal-bg").onclick = (e) => {
+    if(e.target.id === "modal-bg") closeModal();
+  };
+}
+
+function openModalCliente(editId = null) {
+  modalTipo = "cliente";
+  modalEditId = editId;
+  
+  let cli = editId ? clienti.find(c => c.id === editId) : null;
+  
+  let html = `
+    <div class="modal-bg" id="modal-bg">
+      <div class="modal">
+        <button class="close-x" onclick="closeModal()">✕</button>
+        <h2>${cli ? "✏️ Modifica cliente" : "👤 Nuovo cliente"}</h2>
+        <div class="modal-grid">
+          <label>Nome e Cognome <input type="text" id="modal-nome" value="${cli?.nome || ""}"></label>
+          <label>Telefono <input type="tel" id="modal-telefono" value="${cli?.telefono || ""}"></label>
+          <label>Email <input type="email" id="modal-email" value="${cli?.email || ""}"></label>
+          <label>Note <textarea id="modal-note" rows="3">${cli?.note || ""}</textarea></label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-red" onclick="closeModal()" style="background:#dc2626">Annulla</button>
+          <button class="btn" onclick="salvaModal()">💾 Salva</button>
+        </div>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById("modal-root").innerHTML = html;
+  document.getElementById("modal-bg").onclick = (e) => {
+    if(e.target.id === "modal-bg") closeModal();
+  };
+}
+
+function closeModal() {
+  document.getElementById("modal-root").innerHTML = "";
+  modalTipo = null;
+  modalEditId = null;
+}
+
+function salvaModal() {
+  if(modalTipo === "appuntamento") {
+    let clienteId = parseInt(document.getElementById("modal-clienteId").value);
+    if(!clienteId) {
+      alert("Seleziona un cliente");
+      return;
+    }
+    
+    let nuovo = {
+      clienteId: clienteId,
+      data: document.getElementById("modal-data").value,
+      ora: document.getElementById("modal-ora").value,
+      tipo: document.getElementById("modal-tipo").value,
+      durata: parseInt(document.getElementById("modal-durata").value),
+      prezzo: parseInt(document.getElementById("modal-prezzo").value),
+      stato: document.getElementById("modal-stato").value,
+      note: document.getElementById("modal-note").value
+    };
+    
+    if(modalEditId) {
+      modificaAppuntamento(modalEditId, nuovo);
+    } else {
+      aggiungiAppuntamento(nuovo);
+    }
+  } else if(modalTipo === "cliente") {
+    let nome = document.getElementById("modal-nome").value.trim();
+    if(!nome) {
+      alert("Inserisci il nome");
+      return;
+    }
+    
+    let nuovo = {
+      nome: nome,
+      telefono: document.getElementById("modal-telefono").value,
+      email: document.getElementById("modal-email").value,
+      note: document.getElementById("modal-note").value
+    };
+    
+    if(modalEditId) {
+      modificaCliente(modalEditId, nuovo);
+    } else {
+      aggiungiCliente(nuovo);
+    }
+  }
+  closeModal();
+}
+
+// ========== VISTE ==========
+function aggiorna() {
+  let main = document.getElementById("main");
+  if(!main) return;
+  
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    if(btn.dataset.page === pagina) btn.classList.add("active");
+    else btn.classList.remove("active");
+  });
+  
+  if(pagina === "giorno") main.innerHTML = vistaGiorno();
+  else if(pagina === "settimana") main.innerHTML = vistaSettimana();
+  else if(pagina === "mese") main.innerHTML = vistaMese();
+  else if(pagina === "clienti") main.innerHTML = vistaClienti();
+  else if(pagina === "stats") main.innerHTML = vistaStats();
+}
+
+function vistaGiorno() {
+  let apps = appuntamenti.filter(a => a.data === dataSelezionata && a.stato !== "cancellato").sort((a,b)=>a.ora.localeCompare(b.ora));
+  let totale = apps.reduce((s,a)=>s+a.prezzo,0);
+  let oreTotali = (apps.reduce((s,a)=>s+(a.durata||50),0)/60).toFixed(1);
+  
+  let lista = apps.length === 0 ? 
+    "<div style='text-align:center;padding:40px;color:#aaa'>📭 Nessun appuntamento</div>" :
+    apps.map(a => {
+      let cl = clienti.find(c=>c.id===a.clienteId);
+      return `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:start">
+            <div>
+              <strong>${a.ora} - ${cl?.nome || "?"}</strong><br>
+              ${a.tipo} | ${a.durata}min | ${formattaEuro(a.prezzo)}<br>
+              <span style="font-size:12px;color:${a.stato==='completato'?'#059669':'#d97706'}">${a.stato}</span>
+              ${a.note ? `<br><span style="font-size:11px;color:#8b7355">📝 ${a.note}</span>` : ""}
+            </div>
+            <div>
+              ${a.stato !== "completato" ? `<button onclick="completaAppuntamento(${a.id})" style="background:#059669;border:none;padding:4px 10px;border-radius:6px;color:#fff;margin-right:6px">✓</button>` : ""}
+              <button onclick="openModalAppuntamento(${a.id})" style="background:#8b5e3c;border:none;padding:4px 10px;border-radius:6px;color:#fff;margin-right:6px">✏️</button>
+              <button onclick="eliminaAppuntamento(${a.id})" style="background:#dc2626;border:none;padding:4px 10px;border-radius:6px;color:#fff">🗑</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  
+  return `
+    <div class="nav-row">
+      <button class="btn-warm" onclick="cambiaGiorno(-1)" style="width:38px;height:38px;border-radius:10px">◀</button>
+      <span style="font-size:18px;font-weight:bold">${new Date(dataSelezionata).toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"})}</span>
+      <button class="btn-warm" onclick="cambiaGiorno(1)" style="width:38px;height:38px;border-radius:10px">▶</button>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">📋 Appuntamenti</div><div class="kpi-val">${apps.length}</div></div>
+      <div class="kpi"><div class="kpi-label">⏱️ Ore</div><div class="kpi-val">${oreTotali}h</div></div>
+      <div class="kpi"><div class="kpi-label">💰 Incasso</div><div class="kpi-val">${formattaEuro(totale)}</div></div>
+    </div>
+    ${lista}
+    <button class="btn" onclick="openModalAppuntamento()" style="width:100%;margin-top:12px">+ Nuovo appuntamento</button>
+  `;
+}
+
+function vistaSettimana() {
+  let lunedi = new Date(dataSelezionata);
+  let giornoSett = lunedi.getDay();
+  lunedi.setDate(lunedi.getDate() - (giornoSett===0?6:giornoSett-1));
+  let giorni = [];
+  for(let i=0;i<7;i++) {
+    let g = new Date(lunedi);
+    g.setDate(lunedi.getDate()+i);
+    giorni.push(g.toISOString().slice(0,10));
+  }
+  return `
+    <h2>📆 Settimana</h2>
+    <div class="week-grid">
+      ${giorni.map(g=>{
+        let n = appuntamenti.filter(a=>a.data===g && a.stato!=="cancellato").length;
+        let td = g===oggi();
+        return `<div class="week-day${td?" today":""}" onclick="dataSelezionata='${g}';pagina='giorno';aggiorna()">
+          <div style="font-size:10px">${new Date(g).toLocaleDateString("it-IT",{weekday:"short"})}</div>
+          <div style="font-size:20px;font-weight:bold">${new Date(g).getDate()}</div>
+          <div style="font-size:12px">${n} app</div>
+        </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function vistaMese() {
+  let data = new Date(dataSelezionata);
+  let anno = data.getFullYear();
+  let mese = data.getMonth();
+  let primoGiorno = new Date(anno, mese, 1);
+  let inizio = (primoGiorno.getDay() + 6) % 7;
+  let giorniMese = new Date(anno, mese+1, 0).getDate();
+  let celle = [];
+  for(let i=0;i<inizio;i++) celle.push(null);
+  for(let i=1;i<=giorniMese;i++) celle.push(new Date(anno, mese, i).toISOString().slice(0,10));
+  while(celle.length % 7) celle.push(null);
+  
+  return `
+    <div class="nav-row">
+      <button class="btn-warm" onclick="cambiaMese(-1)" style="width:38px;height:38px">◀</button>
+      <h2>${data.toLocaleDateString("it-IT",{month:"long",year:"numeric"})}</h2>
+      <button class="btn-warm" onclick="cambiaMese(1)" style="width:38px;height:38px">▶</button>
+    </div>
+    <div class="month-grid">
+      ${["L","M","M","G","V","S","D"].map(l=>`<div class="month-hdr">${l}</div>`).join("")}
+      ${celle.map(d=>{
+        if(!d) return `<div class="month-cell other"></div>`;
+        let apps = appuntamenti.filter(a=>a.data===d && a.stato!=="cancellato");
+        let td = d===oggi();
+        return `<div class="month-cell${td?" today":""}" onclick="dataSelezionata='${d}';pagina='giorno';aggiorna()">
+          <div class="month-num">${new Date(d).getDate()}</div>
+          ${apps.length>0?`<div class="month-count">📋 ${apps.length}</div>`:""}
+        </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function vistaClienti() {
+  let filtered = clienti.filter(c => c.nome.toLowerCase().includes(cercaTesto.toLowerCase()));
+  return `
+    <div class="nav-row">
+      <h2>👥 Clienti</h2>
+      <input type="text" placeholder="Cerca..." id="searchInput" value="${cercaTesto}" style="padding:8px;border-radius:10px;border:1px solid #e8ddd3;width:140px">
+    </div>
+    ${filtered.map(c=>{
+      let tot = appuntamenti.filter(a=>a.clienteId===c.id && a.stato!=="cancellato").length;
+      let speso = appuntamenti.filter(a=>a.clienteId===c.id && a.stato==="completato").reduce((s,a)=>s+a.prezzo,0);
+      return `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:start">
+            <div>
+              <strong>${c.nome}</strong><br>
+              ${c.telefono ? `📞 ${c.telefono}<br>` : ""}
+              <span style="font-size:12px">📋 ${tot} appuntamenti | 💰 ${formattaEuro(speso)}</span>
+            </div>
+            <div>
+              <button onclick="openModalCliente(${c.id})" style="background:#8b5e3c;border:none;padding:4px 10px;border-radius:6px;color:#fff;margin-right:6px">✏️</button>
+              <button onclick="eliminaCliente(${c.id})" style="background:#dc2626;border:none;padding:4px 10px;border-radius:6px;color:#fff">🗑</button>
+            </div>
+          </div>
+          <button class="btn" onclick="openModalAppuntamento(null,${c.id})" style="width:100%;margin-top:10px;padding:6px">+ Nuovo appuntamento</button>
+        </div>
+      `;
+    }).join("")}
+    <button class="btn" onclick="openModalCliente()" style="width:100%;margin-top:12px">+ Nuovo cliente</button>
+  `;
+}
+
+function vistaStats() {
+  let completati = appuntamenti.filter(a => a.stato === "completato");
+  let totale = completati.reduce((s,a)=>s+a.prezzo,0);
+  
+  let perCliente = {};
+  completati.forEach(a => {
+    perCliente[a.clienteId] = (perCliente[a.clienteId]||0) + a.prezzo;
+  });
+  let topClienti = Object.entries(perCliente).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  
+  return `
+    <h2>📊 Incassi</h2>
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">💰 Totale complessivo</div><div class="kpi-val">${formattaEuro(totale)}</div></div>
+    </div>
+    <div class="card">
+      <strong>🏆 Top clienti (spesa totale)</strong>
+      ${topClienti.length === 0 ? "<div style='margin-top:8px;color:#aaa'>Nessun cliente con appuntamenti completati</div>" :
+        topClienti.map(([id,tot],i) => {
+          let cl = clienti.find(c=>c.id===parseInt(id));
+          return `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f5ebe0">
+            <span>${i+1}. ${cl?.nome || "Cliente"}</span>
+            <span style="font-weight:bold">${formattaEuro(tot)}</span>
+          </div>`;
+        }).join("")
+      }
+    </div>
+  `;
+}
+
+// ========== NAVIGAZIONE ==========
+function cambiaGiorno(n) {
+  let d = new Date(dataSelezionata);
+  d.setDate(d.getDate() + n);
+  dataSelezionata = d.toISOString().slice(0,10);
+  aggiorna();
+}
+
+function cambiaMese(n) {
+  let d = new Date(dataSelezionata);
+  d.setMonth(d.getMonth() + n);
+  dataSelezionata = d.toISOString().slice(0,10);
+  aggiorna();
+}
+
+// ========== EVENTI ==========
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.onclick = () => {
+    pagina = btn.dataset.page;
+    if(pagina === "giorno") dataSelezionata = oggi();
+    aggiorna();
+  };
+});
+
+setInterval(() => {
+  let inp = document.getElementById("searchInput");
+  if(inp && inp.value !== cercaTesto) {
+    cercaTesto = inp.value;
+    aggiorna();
+  }
+}, 200);
+
+caricaDati();
+</script>
+</body>
+</html>
